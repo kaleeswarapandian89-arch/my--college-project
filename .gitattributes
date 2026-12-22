@@ -1,0 +1,2 @@
+models/pretrained/audio/pytorch_model.bin filter=lfs diff=lfs merge=lfs -text
+models/pretrained/image/model.safetensors filter=lfs diff=lfs merge=lfs -text

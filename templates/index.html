@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#080d18">
+    <title>DeepGuard AI — Media Integrity</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <a class="brand" href="{{ url_for('home') }}" aria-label="DeepGuard AI home">
+                <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>deepguard<span class="brand-accent">.ai</span></span>
+            </a>
+            <div class="local-badge"><span class="live-dot"></span> PRIVATE WORKSPACE</div>
+        </header>
+
+        <main>
+            <section class="hero">
+                <div class="hero-copy">
+                    <p class="eyebrow"><span class="eyebrow-line"></span> MEDIA INTEGRITY STUDIO</p>
+                    <h1>Look closer.<br><span>Trust thoughtfully.</span></h1>
+                    <p class="hero-description">
+                        Review image, audio, and video signals with experimental AI.
+                        Results are estimates for human review, never proof of authenticity.
+                    </p>
+                </div>
+                <div class="hero-orbit" aria-hidden="true">
+                    <div class="orbit orbit-one"></div>
+                    <div class="orbit orbit-two"></div>
+                    <div class="orbit-core"><span class="core-eye"></span></div>
+                    <span class="orbit-node node-one"></span>
+                    <span class="orbit-node node-two"></span>
+                    <span class="orbit-node node-three"></span>
+                </div>
+            </section>
+
+            <div class="workspace-grid">
+                <section class="panel upload-panel" aria-labelledby="upload-title">
+                    <div class="panel-heading">
+                        <div>
+                            <p class="section-kicker">01 / NEW REVIEW</p>
+                            <h2 id="upload-title">Analyze your media</h2>
+                        </div>
+                        <span class="step-badge">MULTI-FILE</span>
+                    </div>
+
+                    {% if form_error %}
+                    <div class="alert alert-error" role="alert">{{ form_error }}</div>
+                    {% endif %}
+
+                    <form id="analysis-form" method="post" enctype="multipart/form-data">
+                        <label class="field-label" for="modality">Media type</label>
+                        <select id="modality" name="modality" class="select-control" required>
+                            <option value="image" {% if modality == "image" %}selected{% endif %}>Image</option>
+                            <option value="audio" {% if modality == "audio" %}selected{% endif %}>Audio</option>
+                            <option value="video" {% if modality == "video" %}selected{% endif %}>Video</option>
+                        </select>
+
+                        <p class="field-label upload-label">Add files <span>Up to {{ max_files }} · {{ max_upload_mb }} MiB total</span></p>
+                        <label class="drop-zone" id="drop-zone" for="media">
+                            <input
+                                id="media"
+                                name="media"
+                                type="file"
+                                multiple
+                                required
+                                data-max-files="{{ max_files }}"
+                                data-max-bytes="{{ max_upload_mb * 1024 * 1024 }}"
+                                aria-describedby="upload-help client-error"
+                                accept="{{ allowed_extensions[modality]|join(',') }}"
+                            >
+                            <span class="upload-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none">
+                                    <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14.5v4A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </span>
+                            <span class="drop-title">Drop files to begin</span>
+                            <span class="drop-subtitle">or <span class="browse-link">browse your device</span></span>
+                            <span class="drop-formats" id="format-hint">Choose a media type to see supported formats</span>
+                        </label>
+
+                        <p id="upload-help" class="help-text">Files are analyzed one by one. Unsupported files are reported without stopping the rest of the batch.</p>
+                        <p id="client-error" class="alert alert-error client-error" role="alert" hidden></p>
+                        <div id="preview-list" class="preview-list" aria-live="polite"></div>
+
+                        <button id="analyze-button" class="primary-button" type="submit">
+                            <span>Run analysis</span>
+                            <span class="button-arrow" aria-hidden="true">↗</span>
+                        </button>
+                        <p id="submit-status" class="submit-status" aria-live="polite"></p>
+                    </form>
+                </section>
+
+                <aside class="side-column">
+                    <section class="panel readiness-panel" id="model-readiness" aria-labelledby="readiness-title">
+                        <div class="panel-heading compact-heading">
+                            <div>
+                                <p class="section-kicker">SYSTEM CHECK</p>
+                                <h2 id="readiness-title">Model readiness</h2>
+                            </div>
+                            <span class="shield-icon" aria-hidden="true">◇</span>
+                        </div>
+                        <p class="panel-intro">Local image and audio models are available separately. Video uses image-frame estimates and stays unverified unless the optional STALL detector is ready.</p>
+                        <div class="model-list">
+                            {% for model in model_status %}
+                            <div class="model-row">
+                                <span class="model-indicator {% if model.ready %}indicator-ready{% else %}indicator-missing{% endif %}"></span>
+                                <div class="model-copy">
+                                    <strong>{{ model.name }}</strong>
+                                    <span>{{ model.detail }}</span>
+                                </div>
+                                <span class="model-state {% if model.ready %}state-ready{% else %}state-missing{% endif %}">
+                                    {{ model.state }}
+                                </span>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% if not model_status[0].ready or not model_status[1].ready %}
+                        <details class="setup-details" open>
+                            <summary>Install public pretrained models</summary>
+                            <p>Download both model weights (about 750 MB total) with:</p>
+                            <pre>python download_models.py</pre>
+                            <p>The weights are stored locally. Uploaded media is analyzed on this machine and is not sent to the model host.</p>
+                        </details>
+                        {% endif %}
+                        <details class="setup-details" {% if not model_status[2].ready %}open{% endif %}>
+                            <summary>Set up the optional STALL video second opinion</summary>
+                            <p>Download STALL code and its real-video calibration data with:</p>
+                            <pre>python download_stall.py</pre>
+                            <p>First review and accept the <a href="https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md">DINOv3 license</a>. Then clone the <a href="https://github.com/facebookresearch/dinov3">DINOv3 repository</a> into <code>models\pretrained\dinov3</code>:</p>
+                            <pre>git clone --depth 1 https://github.com/facebookresearch/dinov3.git models\pretrained\dinov3</pre>
+                            <p>Request the weights from <a href="https://ai.meta.com/resources/models-and-libraries/dinov3-downloads/">Meta's DINOv3 download page</a> and place the ViT-L/16 weights at:</p>
+                            <pre>models\pretrained\dinov3\weights\dinov3_vitl16_pretrain_lvd1689m-8aa4cbdd.pth</pre>
+                            <p>STALL's code and calibration data are CC BY-NC 4.0; DINOv3 has separate terms. Its score is an experimental second opinion, not proof or a calibrated probability. It runs locally and can be slow on CPU.</p>
+                        </details>
+                        <p class="runtime-note">These are research baselines, not calibrated probabilities. Face detection is limited to face imagery; audio performance may vary by language and spoofing method.</p>
+                    </section>
+
+                    <section class="panel privacy-panel" aria-labelledby="privacy-title">
+                        <div class="privacy-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M12 3 19 6v5.2c0 4.2-2.8 7.8-7 9.8-4.2-2-7-5.6-7-9.8V6l7-3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                <path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="section-kicker">YOUR FILES</p>
+                            <h2 id="privacy-title">Private by design</h2>
+                            <p>Temporary server copies are deleted after each analysis. Recent report summaries stay only in this browser tab and can be cleared below.</p>
+                        </div>
+                    </section>
+                </aside>
+            </div>
+
+            {% if results %}
+            <section class="panel reports-panel" aria-labelledby="reports-title">
+                <div class="panel-heading">
+                    <div>
+                        <p class="section-kicker">02 / REVIEW</p>
+                        <h2 id="reports-title">Analysis report <span class="report-count">{{ results|length }}</span></h2>
+                    </div>
+                    <p class="report-caption">Model estimates require human interpretation.</p>
+                </div>
+                <div class="report-grid batch-summary">
+                    <section class="report-card summary-group" id="ai-generated-list">
+                        <h3>AI-GENERATED</h3>
+                        {% if report_summary.ai_generated %}
+                        <ul class="summary-list">
+                            {% for filename in report_summary.ai_generated %}
+                            <li>{{ filename }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="summary-empty">No files in this group.</p>
+                        {% endif %}
+                    </section>
+                    <section class="report-card summary-group" id="real-list">
+                        <h3>REAL</h3>
+                        {% if report_summary.real %}
+                        <ul class="summary-list">
+                            {% for filename in report_summary.real %}
+                            <li>{{ filename }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% else %}
+                        <p class="summary-empty">No files in this group.</p>
+                        {% endif %}
+                    </section>
+                    {% if report_summary.unverified %}
+                    <section class="report-card summary-group" id="unverified-list">
+                        <h3>UNVERIFIED</h3>
+                        <ul class="summary-list">
+                            {% for filename in report_summary.unverified %}
+                            <li>{{ filename }}</li>
+                            {% endfor %}
+                        </ul>
+                    </section>
+                    {% endif %}
+                    {% if report_summary.unclassified %}
+                    <section class="report-card summary-group" id="unclassified-list">
+                        <h3>UNCLASSIFIED</h3>
+                        <ul class="summary-list">
+                            {% for filename in report_summary.unclassified %}
+                            <li>{{ filename }}</li>
+                            {% endfor %}
+                        </ul>
+                    </section>
+                    {% endif %}
+                </div>
+                <div class="report-grid">
+                    {% for item in results %}
+                    <article class="report-card {% if item.error %}report-failed{% endif %}">
+                        <div class="report-topline">
+                            <div>
+                                <span class="report-modality">{{ item.modality }}</span>
+                                <h3>{{ item.filename }}</h3>
+                            </div>
+                            {% if item.error %}
+                            <span class="report-status status-error">UNAVAILABLE</span>
+                            {% else %}
+                            <span class="report-status status-complete">COMPLETE</span>
+                            {% endif %}
+                        </div>
+
+                        {% if item.error %}
+                        <div class="report-error" role="alert">{{ item.error }}</div>
+                        {% if item.setup_needed %}
+                        <a class="report-setup-link" href="#model-readiness">View model setup steps</a>
+                        {% endif %}
+                        {% else %}
+                        <p class="prediction-label">{% if item.modality == "video" %}Overall video verdict{% else %}Model assessment{% endif %}</p>
+                        <p class="prediction-value">{{ item.report.decision }}</p>
+                        {% if item.report.warning %}
+                        <p class="report-note" role="status"><strong>Warning:</strong> {{ item.report.warning }}</p>
+                        {% endif %}
+                        {% if item.report.primary_decision %}
+                        <p class="confidence-value">Frame-classifier estimate: <strong>{{ item.report.primary_decision }}</strong></p>
+                        {% endif %}
+                        <p class="confidence-value">{% if item.modality == "video" %}Frame-vote consensus (not probability){% else %}Top-class score (uncalibrated){% endif %} <strong>{{ item.report.confidence }}%</strong></p>
+                        <div class="score-group">
+                            <div class="score-heading"><span>Real signal</span><strong>{{ item.report.real_score }}%</strong></div>
+                            <div class="score-track"><span class="score-fill real-fill" style="width: {{ item.report.real_score }}%"></span></div>
+                            <div class="score-heading fake-heading"><span>Fake signal</span><strong>{{ item.report.fake_score }}%</strong></div>
+                            <div class="score-track"><span class="score-fill fake-fill" style="width: {{ item.report.fake_score }}%"></span></div>
+                        </div>
+                        {% if item.report.frames_analysed is not none %}
+                        <p class="frame-count">{{ item.report.frames_analysed }} video frame(s) analyzed</p>
+                        {% if item.report.flagged_frames %}
+                        <details class="frame-details">
+                            <summary>Frames to review <span>{{ item.report.flagged_frames|length }}</span></summary>
+                            <div class="frame-list">
+                                {% for frame in item.report.flagged_frames %}
+                                <div><span>{{ frame.timestamp }} s</span><strong>{{ frame.fake_score }}% fake signal</strong></div>
+                                {% endfor %}
+                            </div>
+                        </details>
+                        {% endif %}
+                        {% endif %}
+                        {% if item.report.second_opinion %}
+                        <section class="second-opinion" aria-label="STALL second opinion">
+                            <p class="prediction-label">Second opinion · {{ item.report.second_opinion.model }}</p>
+                            <p class="second-opinion-value">{{ item.report.second_opinion.decision }}</p>
+                            <p class="confidence-value">Real-likeness percentile (not probability) <strong>{{ item.report.second_opinion.real_likeness_percentile }}%</strong></p>
+                            <p class="frame-count">{{ item.report.second_opinion.frames_analysed }} frames analyzed · threshold: 50%</p>
+                            {% if item.report.second_opinion.agrees_with_primary %}
+                            <p class="report-note">STALL agrees with the primary face-deepfake detector.</p>
+                            {% else %}
+                            <p class="report-note">STALL disagrees with the primary face-deepfake detector. Review the video manually; neither result is verified truth.</p>
+                            {% endif %}
+                        </section>
+                        {% endif %}
+                        <p class="report-note">{{ item.report.note }}</p>
+                        <p class="report-note">{{ item.report.disclaimer }}</p>
+                        {% endif %}
+                    </article>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="panel history-panel" aria-labelledby="history-title">
+                <div class="panel-heading">
+                    <div>
+                        <p class="section-kicker">SESSION ONLY</p>
+                        <h2 id="history-title">Recent reports</h2>
+                    </div>
+                    <button id="clear-history" class="text-button" type="button">Clear history</button>
+                </div>
+                <div id="history-list" class="history-list" aria-live="polite"></div>
+                <p id="history-empty" class="empty-history">Your completed reports will appear here for this tab session.</p>
+                <p id="history-message" class="help-text" role="status" aria-live="polite"></p>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <span>DEEPGUARD AI <span class="footer-divider">/</span> EXPERIMENTAL MEDIA REVIEW</span>
+            <span>Not proof of authenticity · Always verify important media independently</span>
+        </footer>
+    </div>
+
+    <script id="allowed-types" type="application/json">{{ allowed_extensions|tojson }}</script>
+    <script id="history-data" type="application/json">{{ history_entries|tojson }}</script>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>
